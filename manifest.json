@@ -2,7 +2,7 @@
   "name": "Debt Freedom",
   "short_name": "Debt Free",
   "description": "Track your debt payoff and budget weekly",
-  "start_url": "/",
+  "start_url": "./",
   "display": "standalone",
   "background_color": "#0f172a",
   "theme_color": "#10b981",
