@@ -1,0 +1,1410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0f172a">
+  <title>Debt Freedom</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💸</text></svg>">
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: #0f172a;
+      color: #e2e8f0;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    #root {
+      min-height: 100vh;
+    }
+
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+
+    input::placeholder {
+      color: #475569;
+    }
+
+    select {
+      appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%2394a3b8'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'%3E%3C/path%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 12px center;
+      background-size: 16px;
+      padding-right: 40px !important;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.1); }
+    }
+
+    .loading-spinner {
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .fade-in {
+      animation: fadeIn 0.3s ease-out;
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  
+  <script type="text/babel">
+    const { useState, useEffect, useCallback, useRef } = React;
+
+    // Reusable Input Component that maintains focus
+    const NumericInput = ({ value, onChange, placeholder, style, min, max, step }) => {
+      const [localValue, setLocalValue] = useState(value === 0 ? '' : String(value));
+      const inputRef = useRef(null);
+      
+      useEffect(() => {
+        setLocalValue(value === 0 ? '' : String(value));
+      }, [value]);
+      
+      const handleChange = (e) => {
+        const newValue = e.target.value;
+        setLocalValue(newValue);
+      };
+      
+      const handleBlur = () => {
+        const numValue = parseFloat(localValue) || 0;
+        onChange(numValue);
+      };
+      
+      return (
+        <input
+          ref={inputRef}
+          type="number"
+          value={localValue}
+          onChange={handleChange}
+          onBlur={handleBlur}
+          placeholder={placeholder}
+          style={style}
+          min={min}
+          max={max}
+          step={step}
+        />
+      );
+    };
+
+    const TextInput = ({ value, onChange, placeholder, style }) => {
+      const [localValue, setLocalValue] = useState(value);
+      
+      useEffect(() => {
+        setLocalValue(value);
+      }, [value]);
+      
+      const handleChange = (e) => {
+        setLocalValue(e.target.value);
+      };
+      
+      const handleBlur = () => {
+        onChange(localValue);
+      };
+      
+      return (
+        <input
+          type="text"
+          value={localValue}
+          onChange={handleChange}
+          onBlur={handleBlur}
+          placeholder={placeholder}
+          style={style}
+        />
+      );
+    };
+
+    const DebtFreedomApp = () => {
+      const [activeTab, setActiveTab] = useState('dashboard');
+      const [isLoading, setIsLoading] = useState(true);
+      
+      const defaultIncomes = [
+        { id: 1, name: '', amount: 0, dayOfMonth: 1, frequency: 'monthly', owner: 'person1' },
+      ];
+
+      const defaultDebts = [
+        { id: 1, name: '', balance: 0, minimum: 0, dueDay: 1, interestRate: 0, paymentAmount: 0, paymentFrequency: 'weekly', type: 'credit-card' },
+      ];
+
+      const defaultBills = [
+        { id: 1, name: '', amount: 0, dueDay: 1, category: 'housing' },
+      ];
+
+      const defaultSinkingFunds = [
+        { id: 1, name: '', targetAmount: 0, savedAmount: 0, weeksToSave: 52 },
+      ];
+
+      const [incomes, setIncomes] = useState(defaultIncomes);
+      const [debts, setDebts] = useState(defaultDebts);
+      const [bills, setBills] = useState(defaultBills);
+      const [sinkingFunds, setSinkingFunds] = useState(defaultSinkingFunds);
+      const [weeklyLifeMoney, setWeeklyLifeMoney] = useState(500);
+      const [personLabels, setPersonLabels] = useState({ person1: 'Person 1', person2: 'Person 2' });
+
+      // Load from localStorage
+      useEffect(() => {
+        try {
+          const saved = localStorage.getItem('debtFreedomData_v2');
+          if (saved) {
+            const data = JSON.parse(saved);
+            if (data.incomes) setIncomes(data.incomes);
+            if (data.debts) setDebts(data.debts);
+            if (data.bills) setBills(data.bills);
+            if (data.sinkingFunds) setSinkingFunds(data.sinkingFunds);
+            if (data.weeklyLifeMoney !== undefined) setWeeklyLifeMoney(data.weeklyLifeMoney);
+            if (data.personLabels) setPersonLabels(data.personLabels);
+          }
+        } catch (e) {
+          console.log('Could not load saved data');
+        }
+        setIsLoading(false);
+      }, []);
+
+      // Save to localStorage (debounced)
+      const saveTimeoutRef = useRef(null);
+      useEffect(() => {
+        if (isLoading) return;
+        
+        if (saveTimeoutRef.current) {
+          clearTimeout(saveTimeoutRef.current);
+        }
+        
+        saveTimeoutRef.current = setTimeout(() => {
+          try {
+            localStorage.setItem('debtFreedomData_v2', JSON.stringify({
+              incomes, debts, bills, sinkingFunds, weeklyLifeMoney, personLabels
+            }));
+          } catch (e) {
+            console.log('Could not save data');
+          }
+        }, 500);
+        
+        return () => {
+          if (saveTimeoutRef.current) {
+            clearTimeout(saveTimeoutRef.current);
+          }
+        };
+      }, [incomes, debts, bills, sinkingFunds, weeklyLifeMoney, personLabels, isLoading]);
+
+      // Calculations
+      const calculateMonthlyIncome = () => {
+        return incomes.reduce((total, inc) => {
+          if (inc.frequency === 'weekly') return total + (inc.amount * 4.33);
+          if (inc.frequency === 'biweekly') return total + (inc.amount * 2.17);
+          return total + inc.amount;
+        }, 0);
+      };
+
+      const calculateWeeklyIncome = () => calculateMonthlyIncome() / 4.33;
+      const calculateTotalDebt = () => debts.reduce((total, d) => total + (d.balance || 0), 0);
+      const calculateMonthlyMinimums = () => debts.reduce((total, d) => total + (d.minimum || 0), 0);
+      
+      // Calculate weekly debt payments considering frequency
+      const calculateWeeklyDebtPayments = () => {
+        return debts.reduce((total, d) => {
+          if (d.paymentFrequency === 'biweekly') {
+            return total + ((d.paymentAmount || 0) / 2); // Biweekly payment spread over weeks
+          }
+          return total + (d.paymentAmount || 0); // Weekly payment
+        }, 0);
+      };
+      
+      const calculateMonthlyBills = () => bills.reduce((total, b) => total + (b.amount || 0), 0);
+      const calculateWeeklyBills = () => calculateMonthlyBills() / 4.33;
+
+      // Fixed sinking fund calculation - simple division by weeks to save
+      const calculateWeeklySinkingFund = () => {
+        return sinkingFunds.reduce((total, fund) => {
+          if (!fund.targetAmount || !fund.weeksToSave) return total;
+          const remaining = Math.max(0, (fund.targetAmount || 0) - (fund.savedAmount || 0));
+          return total + (remaining / fund.weeksToSave);
+        }, 0);
+      };
+
+      const calculateWeeklyFlexMoney = () => {
+        const weeklyIncome = calculateWeeklyIncome();
+        const weeklyObligations = calculateWeeklyBills() + calculateWeeklyDebtPayments() + calculateWeeklySinkingFund();
+        return weeklyIncome - weeklyObligations - weeklyLifeMoney;
+      };
+
+      const formatCurrency = (num) => {
+        return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(num || 0);
+      };
+
+      // CRUD Operations
+      const addDebt = () => {
+        const newId = Math.max(...debts.map(d => d.id), 0) + 1;
+        setDebts([...debts, { id: newId, name: '', balance: 0, minimum: 0, dueDay: 1, interestRate: 0, paymentAmount: 0, paymentFrequency: 'weekly', type: 'credit-card' }]);
+      };
+
+      const updateDebt = useCallback((id, field, value) => {
+        setDebts(prev => prev.map(d => d.id === id ? { ...d, [field]: value } : d));
+      }, []);
+
+      const deleteDebt = (id) => {
+        if (debts.length > 1) setDebts(debts.filter(d => d.id !== id));
+      };
+
+      const addBill = () => {
+        const newId = Math.max(...bills.map(b => b.id), 0) + 1;
+        setBills([...bills, { id: newId, name: '', amount: 0, dueDay: 1, category: 'other' }]);
+      };
+
+      const updateBill = useCallback((id, field, value) => {
+        setBills(prev => prev.map(b => b.id === id ? { ...b, [field]: value } : b));
+      }, []);
+
+      const deleteBill = (id) => {
+        if (bills.length > 1) setBills(bills.filter(b => b.id !== id));
+      };
+
+      const addSinkingFund = () => {
+        const newId = Math.max(...sinkingFunds.map(f => f.id), 0) + 1;
+        setSinkingFunds([...sinkingFunds, { id: newId, name: '', targetAmount: 0, savedAmount: 0, weeksToSave: 52 }]);
+      };
+
+      const updateSinkingFund = useCallback((id, field, value) => {
+        setSinkingFunds(prev => prev.map(f => f.id === id ? { ...f, [field]: value } : f));
+      }, []);
+
+      const deleteSinkingFund = (id) => {
+        if (sinkingFunds.length > 1) setSinkingFunds(sinkingFunds.filter(f => f.id !== id));
+      };
+
+      const updateIncome = useCallback((id, field, value) => {
+        setIncomes(prev => prev.map(i => i.id === id ? { ...i, [field]: value } : i));
+      }, []);
+
+      const addIncome = () => {
+        const newId = Math.max(...incomes.map(i => i.id), 0) + 1;
+        setIncomes([...incomes, { id: newId, name: '', amount: 0, dayOfMonth: 1, frequency: 'monthly', owner: 'person1' }]);
+      };
+
+      const deleteIncome = (id) => {
+        if (incomes.length > 1) setIncomes(incomes.filter(i => i.id !== id));
+      };
+
+      // Styles
+      const styles = {
+        app: {
+          minHeight: '100vh',
+          backgroundColor: '#0f172a',
+          color: '#e2e8f0',
+          paddingBottom: '90px',
+        },
+        header: {
+          background: 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)',
+          padding: '16px 20px',
+          borderBottom: '1px solid #334155',
+          position: 'sticky',
+          top: 0,
+          zIndex: 100,
+        },
+        headerTitle: {
+          margin: 0,
+          fontSize: '22px',
+          fontWeight: '700',
+          background: 'linear-gradient(135deg, #10b981 0%, #34d399 100%)',
+          WebkitBackgroundClip: 'text',
+          WebkitTextFillColor: 'transparent',
+          backgroundClip: 'text',
+        },
+        content: {
+          padding: '20px',
+          maxWidth: '600px',
+          margin: '0 auto',
+        },
+        pageTitle: {
+          fontSize: '26px',
+          fontWeight: '700',
+          marginBottom: '8px',
+          color: '#f8fafc',
+        },
+        pageSubtitle: {
+          fontSize: '14px',
+          color: '#94a3b8',
+          marginBottom: '24px',
+        },
+        heroCard: {
+          background: 'linear-gradient(135deg, #1e293b 0%, #334155 100%)',
+          borderRadius: '16px',
+          padding: '24px',
+          marginBottom: '20px',
+          textAlign: 'center',
+          border: '1px solid #475569',
+        },
+        heroLabel: {
+          display: 'block',
+          fontSize: '12px',
+          color: '#94a3b8',
+          marginBottom: '8px',
+          textTransform: 'uppercase',
+          letterSpacing: '1px',
+        },
+        heroAmount: {
+          display: 'block',
+          fontSize: '38px',
+          fontWeight: '800',
+          color: '#f8fafc',
+          marginBottom: '8px',
+        },
+        heroSubtext: {
+          fontSize: '14px',
+          color: '#10b981',
+        },
+        card: {
+          backgroundColor: '#1e293b',
+          borderRadius: '12px',
+          padding: '20px',
+          marginBottom: '16px',
+          border: '1px solid #334155',
+        },
+        cardHeader: {
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginBottom: '16px',
+          gap: '12px',
+        },
+        cardTitle: {
+          fontSize: '18px',
+          fontWeight: '600',
+          marginBottom: '4px',
+          color: '#f8fafc',
+        },
+        cardSubtext: {
+          fontSize: '13px',
+          color: '#94a3b8',
+          marginBottom: '16px',
+        },
+        inputTitle: {
+          flex: 1,
+          backgroundColor: 'transparent',
+          border: 'none',
+          borderBottom: '2px solid #334155',
+          fontSize: '18px',
+          fontWeight: '600',
+          color: '#f8fafc',
+          outline: 'none',
+          padding: '4px 0',
+        },
+        deleteButton: {
+          backgroundColor: '#ef4444',
+          border: 'none',
+          color: 'white',
+          fontSize: '18px',
+          cursor: 'pointer',
+          padding: '4px 10px',
+          borderRadius: '6px',
+          fontWeight: 'bold',
+        },
+        inputGrid: {
+          display: 'grid',
+          gridTemplateColumns: 'repeat(2, 1fr)',
+          gap: '12px',
+        },
+        inputGroup: {
+          display: 'flex',
+          flexDirection: 'column',
+        },
+        inputLabel: {
+          fontSize: '11px',
+          color: '#94a3b8',
+          marginBottom: '6px',
+          textTransform: 'uppercase',
+          letterSpacing: '0.5px',
+        },
+        inputWrapper: {
+          display: 'flex',
+          alignItems: 'center',
+          backgroundColor: '#0f172a',
+          borderRadius: '8px',
+          border: '1px solid #334155',
+        },
+        currencyPrefix: {
+          color: '#64748b',
+          padding: '0 0 0 12px',
+          fontSize: '14px',
+        },
+        input: {
+          flex: 1,
+          backgroundColor: 'transparent',
+          border: 'none',
+          padding: '12px',
+          fontSize: '16px',
+          color: '#f8fafc',
+          outline: 'none',
+          width: '100%',
+          minWidth: 0,
+        },
+        inputStandalone: {
+          backgroundColor: '#0f172a',
+          border: '1px solid #334155',
+          borderRadius: '8px',
+          padding: '12px',
+          fontSize: '16px',
+          color: '#f8fafc',
+          outline: 'none',
+          width: '100%',
+        },
+        inputLarge: {
+          flex: 1,
+          backgroundColor: '#0f172a',
+          border: '1px solid #334155',
+          borderRadius: '8px',
+          padding: '14px',
+          fontSize: '22px',
+          fontWeight: '600',
+          color: '#f8fafc',
+          outline: 'none',
+          textAlign: 'center',
+          minWidth: 0,
+        },
+        inputRow: {
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '8px',
+        },
+        inputSuffix: {
+          color: '#64748b',
+          marginLeft: '8px',
+          fontSize: '14px',
+        },
+        select: {
+          backgroundColor: '#0f172a',
+          border: '1px solid #334155',
+          borderRadius: '8px',
+          padding: '12px',
+          fontSize: '14px',
+          color: '#f8fafc',
+          outline: 'none',
+          width: '100%',
+        },
+        paymentSection: {
+          marginTop: '20px',
+          padding: '16px',
+          backgroundColor: '#0f172a',
+          borderRadius: '8px',
+          border: '2px solid #10b981',
+        },
+        paymentLabel: {
+          display: 'block',
+          fontSize: '14px',
+          fontWeight: '600',
+          color: '#10b981',
+          marginBottom: '12px',
+        },
+        paymentInputRow: {
+          display: 'flex',
+          alignItems: 'center',
+          gap: '8px',
+          flexWrap: 'wrap',
+        },
+        paymentCalc: {
+          fontSize: '13px',
+          color: '#64748b',
+          whiteSpace: 'nowrap',
+        },
+        frequencyToggle: {
+          display: 'flex',
+          gap: '8px',
+          marginBottom: '12px',
+        },
+        frequencyButton: {
+          flex: 1,
+          padding: '10px',
+          border: '1px solid #334155',
+          borderRadius: '8px',
+          backgroundColor: '#0f172a',
+          color: '#94a3b8',
+          fontSize: '14px',
+          fontWeight: '600',
+          cursor: 'pointer',
+          transition: 'all 0.2s',
+        },
+        frequencyButtonActive: {
+          backgroundColor: '#10b981',
+          borderColor: '#10b981',
+          color: '#022c22',
+        },
+        minimumHint: {
+          display: 'block',
+          fontSize: '12px',
+          color: '#64748b',
+          marginTop: '8px',
+        },
+        payoffEstimate: {
+          marginTop: '16px',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          padding: '12px',
+          backgroundColor: '#10b981',
+          borderRadius: '8px',
+        },
+        payoffLabel: {
+          fontSize: '14px',
+          color: '#022c22',
+        },
+        payoffValue: {
+          fontSize: '16px',
+          fontWeight: '700',
+          color: '#022c22',
+        },
+        addButton: {
+          width: '100%',
+          padding: '16px',
+          backgroundColor: 'transparent',
+          border: '2px dashed #334155',
+          borderRadius: '12px',
+          color: '#94a3b8',
+          fontSize: '16px',
+          fontWeight: '600',
+          cursor: 'pointer',
+        },
+        flowRow: {
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          padding: '8px 0',
+        },
+        flowLabel: {
+          fontSize: '14px',
+          color: '#94a3b8',
+        },
+        flowLabelBold: {
+          fontSize: '16px',
+          fontWeight: '600',
+          color: '#f8fafc',
+        },
+        flowAmountPositive: {
+          fontSize: '16px',
+          fontWeight: '600',
+          color: '#10b981',
+        },
+        flowAmountNegative: {
+          fontSize: '14px',
+          color: '#f87171',
+        },
+        divider: {
+          height: '1px',
+          backgroundColor: '#334155',
+          margin: '8px 0',
+        },
+        dividerThick: {
+          height: '2px',
+          backgroundColor: '#475569',
+          margin: '12px 0',
+        },
+        statsGrid: {
+          display: 'grid',
+          gridTemplateColumns: 'repeat(2, 1fr)',
+          gap: '12px',
+        },
+        statCard: {
+          backgroundColor: '#1e293b',
+          borderRadius: '12px',
+          padding: '20px',
+          textAlign: 'center',
+          border: '1px solid #334155',
+        },
+        statValue: {
+          display: 'block',
+          fontSize: '22px',
+          fontWeight: '700',
+          color: '#f8fafc',
+          marginBottom: '4px',
+        },
+        statLabel: {
+          fontSize: '11px',
+          color: '#94a3b8',
+          textTransform: 'uppercase',
+          letterSpacing: '0.5px',
+        },
+        summaryCard: {
+          marginTop: '20px',
+          padding: '20px',
+          backgroundColor: '#10b981',
+          borderRadius: '12px',
+          textAlign: 'center',
+        },
+        summaryLabel: {
+          display: 'block',
+          fontSize: '12px',
+          color: '#022c22',
+          textTransform: 'uppercase',
+          letterSpacing: '1px',
+          marginBottom: '8px',
+        },
+        summaryValue: {
+          display: 'block',
+          fontSize: '30px',
+          fontWeight: '800',
+          color: '#022c22',
+        },
+        summarySubtext: {
+          fontSize: '14px',
+          color: '#065f46',
+        },
+        weeklyBreakdown: {
+          marginTop: '12px',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          padding: '8px 12px',
+          backgroundColor: '#0f172a',
+          borderRadius: '6px',
+        },
+        weeklyBreakdownLabel: {
+          fontSize: '12px',
+          color: '#64748b',
+        },
+        weeklyBreakdownValue: {
+          fontSize: '14px',
+          fontWeight: '600',
+          color: '#10b981',
+        },
+        fundProgressContainer: {
+          display: 'flex',
+          alignItems: 'center',
+          gap: '12px',
+          marginTop: '16px',
+        },
+        fundProgressBar: {
+          flex: 1,
+          height: '12px',
+          backgroundColor: '#334155',
+          borderRadius: '6px',
+          overflow: 'hidden',
+        },
+        fundProgressFill: {
+          height: '100%',
+          background: 'linear-gradient(90deg, #10b981 0%, #34d399 100%)',
+          borderRadius: '6px',
+          transition: 'width 0.5s ease',
+        },
+        fundProgressText: {
+          fontSize: '14px',
+          fontWeight: '600',
+          color: '#10b981',
+          minWidth: '40px',
+        },
+        fundStats: {
+          display: 'flex',
+          gap: '12px',
+          marginTop: '12px',
+        },
+        fundStat: {
+          flex: 1,
+          padding: '12px',
+          backgroundColor: '#0f172a',
+          borderRadius: '8px',
+          textAlign: 'center',
+        },
+        fundStatLabel: {
+          display: 'block',
+          fontSize: '10px',
+          color: '#64748b',
+          marginBottom: '4px',
+          textTransform: 'uppercase',
+        },
+        fundStatValue: {
+          fontSize: '15px',
+          fontWeight: '600',
+          color: '#f8fafc',
+        },
+        fundStatValueHighlight: {
+          fontSize: '15px',
+          fontWeight: '600',
+          color: '#10b981',
+        },
+        incomeHeader: {
+          marginBottom: '12px',
+        },
+        incomeOwnerBadge: {
+          display: 'inline-block',
+          padding: '4px 12px',
+          backgroundColor: '#0f172a',
+          borderRadius: '20px',
+          fontSize: '12px',
+          fontWeight: '600',
+          color: '#94a3b8',
+        },
+        tabBar: {
+          position: 'fixed',
+          bottom: 0,
+          left: 0,
+          right: 0,
+          display: 'flex',
+          justifyContent: 'space-around',
+          backgroundColor: '#1e293b',
+          borderTop: '1px solid #334155',
+          padding: '8px 0',
+          paddingBottom: 'max(8px, env(safe-area-inset-bottom))',
+        },
+        tabButton: {
+          flex: 1,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          padding: '8px 4px',
+          backgroundColor: 'transparent',
+          border: 'none',
+          color: '#64748b',
+          cursor: 'pointer',
+        },
+        tabButtonActive: {
+          color: '#10b981',
+        },
+        tabIcon: {
+          fontSize: '20px',
+          marginBottom: '4px',
+        },
+        tabLabel: {
+          fontSize: '10px',
+          fontWeight: '600',
+          textTransform: 'uppercase',
+          letterSpacing: '0.5px',
+        },
+        loadingContainer: {
+          minHeight: '100vh',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: '#0f172a',
+        },
+        loadingText: {
+          marginTop: '16px',
+          color: '#94a3b8',
+          fontSize: '14px',
+        },
+      };
+
+      // Tab Navigation
+      const TabBar = () => (
+        <div style={styles.tabBar}>
+          {[
+            { id: 'dashboard', icon: '📊', label: 'Dashboard' },
+            { id: 'debts', icon: '💳', label: 'Debts' },
+            { id: 'bills', icon: '📄', label: 'Bills' },
+            { id: 'savings', icon: '🎯', label: 'Goals' },
+            { id: 'income', icon: '💰', label: 'Income' },
+          ].map(tab => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              style={{
+                ...styles.tabButton,
+                ...(activeTab === tab.id ? styles.tabButtonActive : {}),
+              }}
+            >
+              <span style={styles.tabIcon}>{tab.icon}</span>
+              <span style={styles.tabLabel}>{tab.label}</span>
+            </button>
+          ))}
+        </div>
+      );
+
+      // Dashboard
+      const Dashboard = () => {
+        const weeklyIncome = calculateWeeklyIncome();
+        const weeklyDebt = calculateWeeklyDebtPayments();
+        const weeklyBills = calculateWeeklyBills();
+        const weeklySinking = calculateWeeklySinkingFund();
+        const totalDebt = calculateTotalDebt();
+        const flexMoney = calculateWeeklyFlexMoney();
+
+        return (
+          <div style={styles.content} className="fade-in">
+            <h1 style={styles.pageTitle}>Your Week at a Glance</h1>
+            
+            <div style={styles.heroCard}>
+              <span style={styles.heroLabel}>Total Debt Remaining</span>
+              <span style={styles.heroAmount}>{formatCurrency(totalDebt)}</span>
+              <span style={styles.heroSubtext}>You've got this! 💪</span>
+            </div>
+
+            <div style={styles.card}>
+              <h2 style={styles.cardTitle}>Weekly Money Flow</h2>
+              
+              <div style={styles.flowRow}>
+                <span style={styles.flowLabel}>💵 Weekly Income</span>
+                <span style={styles.flowAmountPositive}>+{formatCurrency(weeklyIncome)}</span>
+              </div>
+              
+              <div style={styles.divider} />
+              
+              <div style={styles.flowRow}>
+                <span style={styles.flowLabel}>📄 Bills</span>
+                <span style={styles.flowAmountNegative}>-{formatCurrency(weeklyBills)}</span>
+              </div>
+              
+              <div style={styles.flowRow}>
+                <span style={styles.flowLabel}>💳 Debt Payments</span>
+                <span style={styles.flowAmountNegative}>-{formatCurrency(weeklyDebt)}</span>
+              </div>
+              
+              <div style={styles.flowRow}>
+                <span style={styles.flowLabel}>🎯 Sinking Funds</span>
+                <span style={styles.flowAmountNegative}>-{formatCurrency(weeklySinking)}</span>
+              </div>
+              
+              <div style={styles.flowRow}>
+                <span style={styles.flowLabel}>🛍️ Life Money Budget</span>
+                <span style={styles.flowAmountNegative}>-{formatCurrency(weeklyLifeMoney)}</span>
+              </div>
+              
+              <div style={styles.dividerThick} />
+              
+              <div style={styles.flowRow}>
+                <span style={styles.flowLabelBold}>✨ Extra for Debt Attack</span>
+                <span style={{
+                  fontSize: '18px',
+                  fontWeight: '700',
+                  color: flexMoney >= 0 ? '#10b981' : '#ef4444'
+                }}>
+                  {formatCurrency(flexMoney)}
+                </span>
+              </div>
+            </div>
+
+            <div style={styles.card}>
+              <h2 style={styles.cardTitle}>🛍️ Weekly Life Money</h2>
+              <p style={styles.cardSubtext}>Your guilt-free spending budget</p>
+              <div style={styles.inputRow}>
+                <span style={styles.currencyPrefix}>$</span>
+                <NumericInput
+                  value={weeklyLifeMoney}
+                  onChange={setWeeklyLifeMoney}
+                  style={styles.inputLarge}
+                />
+                <span style={styles.inputSuffix}>/week</span>
+              </div>
+            </div>
+
+            <div style={styles.statsGrid}>
+              <div style={styles.statCard}>
+                <span style={styles.statValue}>{debts.filter(d => d.name).length}</span>
+                <span style={styles.statLabel}>Active Debts</span>
+              </div>
+              <div style={styles.statCard}>
+                <span style={styles.statValue}>{formatCurrency(calculateMonthlyMinimums())}</span>
+                <span style={styles.statLabel}>Monthly Mins</span>
+              </div>
+            </div>
+          </div>
+        );
+      };
+
+      // Debts
+      const Debts = () => (
+        <div style={styles.content} className="fade-in">
+          <h1 style={styles.pageTitle}>Debt Command Center</h1>
+          <p style={styles.pageSubtitle}>Track and crush your debts</p>
+
+          {debts.map((debt, index) => {
+            const monthlyPayment = debt.paymentFrequency === 'biweekly' 
+              ? (debt.paymentAmount || 0) * 2.17 
+              : (debt.paymentAmount || 0) * 4.33;
+            
+            const monthsToPayoff = monthlyPayment > 0 ? Math.ceil(debt.balance / monthlyPayment) : 0;
+            
+            const minPerPeriod = debt.paymentFrequency === 'biweekly'
+              ? debt.minimum / 2.17
+              : debt.minimum / 4.33;
+
+            return (
+              <div key={debt.id} style={styles.card}>
+                <div style={styles.cardHeader}>
+                  <TextInput
+                    placeholder={`Debt #${index + 1} (e.g., Chase Visa)`}
+                    value={debt.name}
+                    onChange={(val) => updateDebt(debt.id, 'name', val)}
+                    style={styles.inputTitle}
+                  />
+                  <button onClick={() => deleteDebt(debt.id)} style={styles.deleteButton}>×</button>
+                </div>
+
+                <div style={{marginBottom: '16px'}}>
+                  <select
+                    value={debt.type}
+                    onChange={(e) => updateDebt(debt.id, 'type', e.target.value)}
+                    style={styles.select}
+                  >
+                    <option value="credit-card">💳 Credit Card</option>
+                    <option value="personal-loan">📝 Personal Loan</option>
+                    <option value="auto-loan">🚗 Auto Loan</option>
+                    <option value="student-loan">🎓 Student Loan</option>
+                    <option value="medical">🏥 Medical</option>
+                    <option value="other">📦 Other</option>
+                  </select>
+                </div>
+
+                <div style={styles.inputGrid}>
+                  <div style={styles.inputGroup}>
+                    <label style={styles.inputLabel}>Balance</label>
+                    <div style={styles.inputWrapper}>
+                      <span style={styles.currencyPrefix}>$</span>
+                      <NumericInput
+                        value={debt.balance}
+                        onChange={(val) => updateDebt(debt.id, 'balance', val)}
+                        style={styles.input}
+                        placeholder="0"
+                      />
+                    </div>
+                  </div>
+
+                  <div style={styles.inputGroup}>
+                    <label style={styles.inputLabel}>Monthly Minimum</label>
+                    <div style={styles.inputWrapper}>
+                      <span style={styles.currencyPrefix}>$</span>
+                      <NumericInput
+                        value={debt.minimum}
+                        onChange={(val) => updateDebt(debt.id, 'minimum', val)}
+                        style={styles.input}
+                        placeholder="0"
+                      />
+                    </div>
+                  </div>
+
+                  <div style={styles.inputGroup}>
+                    <label style={styles.inputLabel}>Due Day</label>
+                    <NumericInput
+                      min={1}
+                      max={31}
+                      value={debt.dueDay}
+                      onChange={(val) => updateDebt(debt.id, 'dueDay', val)}
+                      style={styles.inputStandalone}
+                      placeholder="1"
+                    />
+                  </div>
+
+                  <div style={styles.inputGroup}>
+                    <label style={styles.inputLabel}>APR %</label>
+                    <NumericInput
+                      step={0.1}
+                      value={debt.interestRate}
+                      onChange={(val) => updateDebt(debt.id, 'interestRate', val)}
+                      style={styles.inputStandalone}
+                      placeholder="0"
+                    />
+                  </div>
+                </div>
+
+                <div style={styles.paymentSection}>
+                  <label style={styles.paymentLabel}>💪 Payment Goal</label>
+                  
+                  <div style={styles.frequencyToggle}>
+                    <button
+                      style={{
+                        ...styles.frequencyButton,
+                        ...(debt.paymentFrequency === 'weekly' ? styles.frequencyButtonActive : {})
+                      }}
+                      onClick={() => updateDebt(debt.id, 'paymentFrequency', 'weekly')}
+                    >
+                      Weekly
+                    </button>
+                    <button
+                      style={{
+                        ...styles.frequencyButton,
+                        ...(debt.paymentFrequency === 'biweekly' ? styles.frequencyButtonActive : {})
+                      }}
+                      onClick={() => updateDebt(debt.id, 'paymentFrequency', 'biweekly')}
+                    >
+                      Biweekly
+                    </button>
+                  </div>
+                  
+                  <div style={styles.paymentInputRow}>
+                    <span style={styles.currencyPrefix}>$</span>
+                    <NumericInput
+                      value={debt.paymentAmount}
+                      onChange={(val) => updateDebt(debt.id, 'paymentAmount', val)}
+                      style={styles.inputLarge}
+                      placeholder="0"
+                    />
+                    <span style={styles.paymentCalc}>
+                      = {formatCurrency(monthlyPayment)}/mo
+                    </span>
+                  </div>
+                  
+                  {debt.minimum > 0 && (
+                    <span style={styles.minimumHint}>
+                      Min {debt.paymentFrequency}: {formatCurrency(minPerPeriod)}
+                    </span>
+                  )}
+                </div>
+
+                {debt.balance > 0 && debt.paymentAmount > 0 && (
+                  <div style={styles.payoffEstimate}>
+                    <span style={styles.payoffLabel}>Estimated payoff:</span>
+                    <span style={styles.payoffValue}>
+                      {monthsToPayoff} months
+                    </span>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+
+          <button onClick={addDebt} style={styles.addButton}>
+            + Add Debt
+          </button>
+        </div>
+      );
+
+      // Bills
+      const Bills = () => (
+        <div style={styles.content} className="fade-in">
+          <h1 style={styles.pageTitle}>Monthly Bills</h1>
+          <p style={styles.pageSubtitle}>Your fixed expenses</p>
+
+          {bills.map((bill, index) => (
+            <div key={bill.id} style={styles.card}>
+              <div style={styles.cardHeader}>
+                <TextInput
+                  placeholder={`Bill #${index + 1} (e.g., Rent)`}
+                  value={bill.name}
+                  onChange={(val) => updateBill(bill.id, 'name', val)}
+                  style={styles.inputTitle}
+                />
+                <button onClick={() => deleteBill(bill.id)} style={styles.deleteButton}>×</button>
+              </div>
+
+              <div style={styles.inputGrid}>
+                <div style={styles.inputGroup}>
+                  <label style={styles.inputLabel}>Amount</label>
+                  <div style={styles.inputWrapper}>
+                    <span style={styles.currencyPrefix}>$</span>
+                    <NumericInput
+                      value={bill.amount}
+                      onChange={(val) => updateBill(bill.id, 'amount', val)}
+                      style={styles.input}
+                      placeholder="0"
+                    />
+                  </div>
+                </div>
+
+                <div style={styles.inputGroup}>
+                  <label style={styles.inputLabel}>Due Day</label>
+                  <NumericInput
+                    min={1}
+                    max={31}
+                    value={bill.dueDay}
+                    onChange={(val) => updateBill(bill.id, 'dueDay', val)}
+                    style={styles.inputStandalone}
+                    placeholder="1"
+                  />
+                </div>
+              </div>
+
+              <div style={{marginTop: '12px'}}>
+                <label style={styles.inputLabel}>Category</label>
+                <select
+                  value={bill.category}
+                  onChange={(e) => updateBill(bill.id, 'category', e.target.value)}
+                  style={styles.select}
+                >
+                  <option value="housing">🏠 Housing</option>
+                  <option value="utilities">💡 Utilities</option>
+                  <option value="insurance">🛡️ Insurance</option>
+                  <option value="subscriptions">📱 Subscriptions</option>
+                  <option value="transportation">🚗 Transportation</option>
+                  <option value="other">📦 Other</option>
+                </select>
+              </div>
+
+              <div style={styles.weeklyBreakdown}>
+                <span style={styles.weeklyBreakdownLabel}>Weekly equivalent:</span>
+                <span style={styles.weeklyBreakdownValue}>{formatCurrency((bill.amount || 0) / 4.33)}</span>
+              </div>
+            </div>
+          ))}
+
+          <button onClick={addBill} style={styles.addButton}>
+            + Add Bill
+          </button>
+
+          <div style={styles.summaryCard}>
+            <span style={styles.summaryLabel}>Total Monthly Bills</span>
+            <span style={styles.summaryValue}>{formatCurrency(calculateMonthlyBills())}</span>
+            <span style={styles.summarySubtext}>({formatCurrency(calculateWeeklyBills())}/week)</span>
+          </div>
+        </div>
+      );
+
+      // Sinking Funds - FIXED
+      const SinkingFunds = () => (
+        <div style={styles.content} className="fade-in">
+          <h1 style={styles.pageTitle}>Sinking Funds</h1>
+          <p style={styles.pageSubtitle}>Save for known future expenses</p>
+
+          {sinkingFunds.map((fund, index) => {
+            const progress = fund.targetAmount > 0 ? ((fund.savedAmount || 0) / fund.targetAmount) * 100 : 0;
+            const remaining = Math.max(0, (fund.targetAmount || 0) - (fund.savedAmount || 0));
+            const weeklyNeeded = fund.weeksToSave > 0 ? remaining / fund.weeksToSave : 0;
+
+            return (
+              <div key={fund.id} style={styles.card}>
+                <div style={styles.cardHeader}>
+                  <TextInput
+                    placeholder={`Goal #${index + 1} (e.g., Vacation)`}
+                    value={fund.name}
+                    onChange={(val) => updateSinkingFund(fund.id, 'name', val)}
+                    style={styles.inputTitle}
+                  />
+                  <button onClick={() => deleteSinkingFund(fund.id)} style={styles.deleteButton}>×</button>
+                </div>
+
+                <div style={styles.inputGrid}>
+                  <div style={styles.inputGroup}>
+                    <label style={styles.inputLabel}>Target Amount</label>
+                    <div style={styles.inputWrapper}>
+                      <span style={styles.currencyPrefix}>$</span>
+                      <NumericInput
+                        value={fund.targetAmount}
+                        onChange={(val) => updateSinkingFund(fund.id, 'targetAmount', val)}
+                        style={styles.input}
+                        placeholder="0"
+                      />
+                    </div>
+                  </div>
+
+                  <div style={styles.inputGroup}>
+                    <label style={styles.inputLabel}>Saved So Far</label>
+                    <div style={styles.inputWrapper}>
+                      <span style={styles.currencyPrefix}>$</span>
+                      <NumericInput
+                        value={fund.savedAmount}
+                        onChange={(val) => updateSinkingFund(fund.id, 'savedAmount', val)}
+                        style={styles.input}
+                        placeholder="0"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{marginTop: '12px'}}>
+                  <label style={styles.inputLabel}>Weeks to Save</label>
+                  <div style={{display: 'flex', gap: '8px', alignItems: 'center'}}>
+                    <NumericInput
+                      value={fund.weeksToSave}
+                      onChange={(val) => updateSinkingFund(fund.id, 'weeksToSave', val)}
+                      style={{...styles.inputStandalone, flex: 1}}
+                      placeholder="52"
+                      min={1}
+                    />
+                    <span style={{color: '#64748b', fontSize: '13px', whiteSpace: 'nowrap'}}>
+                      ({Math.round((fund.weeksToSave || 52) / 4.33)} months)
+                    </span>
+                  </div>
+                </div>
+
+                {fund.targetAmount > 0 && (
+                  <>
+                    <div style={styles.fundProgressContainer}>
+                      <div style={styles.fundProgressBar}>
+                        <div style={{ ...styles.fundProgressFill, width: `${Math.min(progress, 100)}%` }} />
+                      </div>
+                      <span style={styles.fundProgressText}>{progress.toFixed(0)}%</span>
+                    </div>
+
+                    <div style={styles.fundStats}>
+                      <div style={styles.fundStat}>
+                        <span style={styles.fundStatLabel}>Remaining</span>
+                        <span style={styles.fundStatValue}>{formatCurrency(remaining)}</span>
+                      </div>
+                      <div style={styles.fundStat}>
+                        <span style={styles.fundStatLabel}>Save Weekly</span>
+                        <span style={styles.fundStatValueHighlight}>{formatCurrency(weeklyNeeded)}</span>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          })}
+
+          <button onClick={addSinkingFund} style={styles.addButton}>
+            + Add Goal
+          </button>
+        </div>
+      );
+
+      // Income
+      const Income = () => (
+        <div style={styles.content} className="fade-in">
+          <h1 style={styles.pageTitle}>Income Sources</h1>
+          <p style={styles.pageSubtitle}>Your money coming in</p>
+
+          {/* Settings Card for Person Labels */}
+          <div style={{...styles.card, borderColor: '#6366f1', borderWidth: '2px'}}>
+            <h3 style={{...styles.cardTitle, fontSize: '14px', color: '#a5b4fc', marginBottom: '12px'}}>⚙️ Customize Labels</h3>
+            <div style={styles.inputGrid}>
+              <div style={styles.inputGroup}>
+                <label style={styles.inputLabel}>Person 1 Name</label>
+                <TextInput
+                  value={personLabels.person1}
+                  onChange={(val) => setPersonLabels({...personLabels, person1: val || 'Person 1'})}
+                  style={styles.inputStandalone}
+                  placeholder="Person 1"
+                />
+              </div>
+              <div style={styles.inputGroup}>
+                <label style={styles.inputLabel}>Person 2 Name</label>
+                <TextInput
+                  value={personLabels.person2}
+                  onChange={(val) => setPersonLabels({...personLabels, person2: val || 'Person 2'})}
+                  style={styles.inputStandalone}
+                  placeholder="Person 2"
+                />
+              </div>
+            </div>
+          </div>
+
+          {incomes.map((income) => (
+            <div key={income.id} style={styles.card}>
+              <div style={styles.cardHeader}>
+                <div style={styles.incomeOwnerBadge}>
+                  {income.owner === 'person1' ? `👤 ${personLabels.person1}` : `👥 ${personLabels.person2}`}
+                </div>
+                <button onClick={() => deleteIncome(income.id)} style={styles.deleteButton}>×</button>
+              </div>
+
+              <div style={styles.inputGrid}>
+                <div style={styles.inputGroup}>
+                  <label style={styles.inputLabel}>Name</label>
+                  <TextInput
+                    value={income.name}
+                    onChange={(val) => updateIncome(income.id, 'name', val)}
+                    style={styles.inputStandalone}
+                  />
+                </div>
+
+                <div style={styles.inputGroup}>
+                  <label style={styles.inputLabel}>Amount</label>
+                  <div style={styles.inputWrapper}>
+                    <span style={styles.currencyPrefix}>$</span>
+                    <NumericInput
+                      value={income.amount}
+                      onChange={(val) => updateIncome(income.id, 'amount', val)}
+                      style={styles.input}
+                    />
+                  </div>
+                </div>
+
+                <div style={styles.inputGroup}>
+                  <label style={styles.inputLabel}>Frequency</label>
+                  <select
+                    value={income.frequency}
+                    onChange={(e) => updateIncome(income.id, 'frequency', e.target.value)}
+                    style={styles.select}
+                  >
+                    <option value="weekly">Weekly</option>
+                    <option value="biweekly">Biweekly</option>
+                    <option value="monthly">Monthly</option>
+                  </select>
+                </div>
+
+                <div style={styles.inputGroup}>
+                  <label style={styles.inputLabel}>Owner</label>
+                  <select
+                    value={income.owner}
+                    onChange={(e) => updateIncome(income.id, 'owner', e.target.value)}
+                    style={styles.select}
+                  >
+                    <option value="person1">{personLabels.person1}</option>
+                    <option value="person2">{personLabels.person2}</option>
+                  </select>
+                </div>
+
+                {income.frequency === 'monthly' && (
+                  <div style={styles.inputGroup}>
+                    <label style={styles.inputLabel}>Day of Month</label>
+                    <NumericInput
+                      min={1}
+                      max={31}
+                      value={income.dayOfMonth}
+                      onChange={(val) => updateIncome(income.id, 'dayOfMonth', val)}
+                      style={styles.inputStandalone}
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
+
+          <button onClick={addIncome} style={styles.addButton}>
+            + Add Income
+          </button>
+
+          <div style={styles.summaryCard}>
+            <span style={styles.summaryLabel}>Total Monthly Income</span>
+            <span style={styles.summaryValue}>{formatCurrency(calculateMonthlyIncome())}</span>
+            <span style={styles.summarySubtext}>({formatCurrency(calculateWeeklyIncome())}/week)</span>
+          </div>
+        </div>
+      );
+
+      if (isLoading) {
+        return (
+          <div style={styles.loadingContainer}>
+            <div className="loading-spinner" style={{fontSize: '48px'}}>💸</div>
+            <p style={styles.loadingText}>Loading your finances...</p>
+          </div>
+        );
+      }
+
+      return (
+        <div style={styles.app}>
+          <div style={styles.header}>
+            <h1 style={styles.headerTitle}>💸 Debt Freedom</h1>
+          </div>
+
+          {activeTab === 'dashboard' && <Dashboard />}
+          {activeTab === 'debts' && <Debts />}
+          {activeTab === 'bills' && <Bills />}
+          {activeTab === 'savings' && <SinkingFunds />}
+          {activeTab === 'income' && <Income />}
+
+          <TabBar />
+        </div>
+      );
+    };
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<DebtFreedomApp />);
+  </script>
+</body>
+</html>
